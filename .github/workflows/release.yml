@@ -1,0 +1,66 @@
+name: Release
+
+concurrency:
+  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+on:
+  push:
+    branches:
+      - production
+
+permissions: {}
+
+jobs:
+  release:
+    if: ${{ !github.event.repository.fork }}
+    environment: Production
+    permissions:
+      contents: write
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup
+
+      - name: Build
+        run: bun run build
+
+      - name: Check package
+        run: bun x publint
+
+      # The bundle inlines the version, so a stale build would publish a CLI whose --version reports the old release.
+      - name: Verify bundled version matches package.json
+        run: |
+          expected="$(node -p "require('./package.json').version")"
+          actual="$(node dist/cli.mjs --version)"
+          if [ "$actual" != "$expected" ]; then
+            echo "dist/cli.mjs reports '$actual' but package.json version is '$expected'"
+            exit 1
+          fi
+
+      # changeset publish tags annotated, which git refuses without a committer identity.
+      - name: Publish to NPM
+        run: bun run release
+        env:
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          NPM_CONFIG_PROVENANCE: true
+
+      # Derived from package.json, not local tags, so a rerun after a partial failure still creates the missing release.
+      - name: Create GitHub release
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            exit 0
+          fi
+          awk -v v="$version" '$0 == "## " v { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
