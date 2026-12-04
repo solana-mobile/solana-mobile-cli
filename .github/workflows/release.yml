@@ -52,12 +52,15 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           NPM_CONFIG_PROVENANCE: true
 
-      # gh creates each tag on the remote at the pushed commit.
-      - name: Create GitHub releases
+      # Derived from package.json, not local tags, so a rerun after a partial failure still creates the missing release.
+      - name: Create GitHub release
         run: |
-          for tag in $(git tag --points-at HEAD); do
-            awk -v v="${tag#v}" '$0 == "## " v { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-            gh release create "$tag" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
-          done
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            exit 0
+          fi
+          awk -v v="$version" '$0 == "## " v { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }}
