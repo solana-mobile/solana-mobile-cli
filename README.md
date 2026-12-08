@@ -10,6 +10,7 @@ CLI for Solana Mobile development.
 - **Doctor checks** — local dependency checks with recommendations
 - **Emulator helpers** — create, delete, list, start, status, stop, and tune local Android emulators
 - **Local validator** — run surfpool or solana-test-validator in Docker and forward it to every connected device
+- **Publish releases** — upload an APK to the publisher portal, mint the release NFT and submit it for dApp Store review
 - **Release builds** — check, build and sign an Expo app's release APK for the Solana dApp Store
 - **Template repository checks** — verify that a template repository's generated artifacts are up to date
 - **Webshell projects** — wrap an existing web app or PWA in a native Android WebView project and build it to an APK
@@ -464,6 +465,42 @@ The APK is written next to Gradle's output as `<package>-<version>-<versionCode>
 checked like `release check --apk`; a failed check exits `1`. When signing with a keystore, `--out` cannot be Gradle's
 own APK output. Building needs JDK 17+, the Android SDK and its Build-Tools. Gradle reports its own toolchain errors;
 when signing with a keystore, the CLI checks for `apksigner` before Gradle runs.
+
+### Publish a release to the dApp Store
+
+```bash
+# Publish a local APK; the portal API key is read from DAPP_STORE_API_KEY or prompted for
+export DAPP_STORE_API_KEY=...
+npx solana-mobile@latest publish dist/app.apk --whats-new "Bug fixes" --keypair ~/.config/solana/publisher.json
+
+# Let the portal download the APK from a public HTTPS URL instead of uploading it
+npx solana-mobile@latest publish https://downloads.example.com/app-1.2.0.apk --whats-new "Bug fixes" --keypair publisher.json
+
+# Pass the API key on stdin (for CI secrets) and print every identifier the portal hands out
+printf '%s' "$PORTAL_KEY" | npx solana-mobile@latest publish dist/app.apk --whats-new "Bug fixes" --keypair publisher.json --api-key-stdin --verbose
+
+# Pick up a publication that stopped after the portal created its release
+npx solana-mobile@latest publish resume --release-id <release-id> --keypair publisher.json
+```
+
+Replaces the `dapp-store publish` command of `@solana-mobile/dapp-store-cli`. The app itself is set up once in the
+[publisher portal](https://publish.solanamobile.com), which also issues the API key; the CLI then publishes releases of
+it. The APK is uploaded to the portal (or fetched by it from the URL), the portal reads the package name, version and
+certificate out of it, and the CLI waits for that to finish. It then signs the release NFT mint and the collection
+verification transactions the portal prepares, checking them before signing: only the Compute Budget and Token Metadata
+programs may appear, the fee payer and collection have to be the ones expected, and the mint has to belong to the app.
+Finally it signs an attestation of the current block and submits the release for review, printing the release mint
+address and the review ticket.
+
+`--keypair` is the wallet that owns the app in the portal; the CLI refuses any other signer. Publishing pays for the
+NFT mint, so the wallet needs about 0.016 SOL; the balance is checked on mainnet, or on `--rpc-url`, before anything is
+sent to the portal. The portal is `DAPP_STORE_PORTAL_URL` or `--portal-url` (HTTPS only, except for `--local-dev`,
+which allows a localhost portal over plain HTTP and skips the balance check). `--idempotency-key` lets a retried
+command reuse the same portal ingestion instead of starting another.
+
+A publication that fails after the portal created the release prints the release id and the `publish resume` command
+to run; `resume` continues from the last step the portal recorded. A release that fails before it was submitted is
+cleaned up in the portal automatically.
 
 ### Check a template repository
 

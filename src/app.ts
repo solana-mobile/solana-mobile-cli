@@ -12,6 +12,7 @@ import { createDoctorCommand, type DoctorCommandDeps } from './doctor/doctor-fea
 import { createEmulatorCommand, type EmulatorCommandDeps } from './emulator/emulator-feature.ts'
 import { createLocalnetCommand, type LocalnetCommandDeps } from './localnet/localnet-feature.ts'
 import { createPlaygroundCommand, type PlaygroundCommandDeps } from './playground/playground-feature.ts'
+import { createPublishCommand, type PublishCommandDeps } from './publish/publish-feature.ts'
 import { createReleaseCommand, type ReleaseCommandDeps } from './release/release-feature.ts'
 import { createTemplatesCommand, type TemplatesCommandDeps } from './templates/templates-feature.ts'
 import { createWebshellCommand, type WebshellCommandDeps } from './webshell/webshell-feature.ts'
@@ -22,6 +23,7 @@ export type AppOptions = CreateCommandDeps &
   EmulatorCommandDeps &
   LocalnetCommandDeps &
   PlaygroundCommandDeps &
+  PublishCommandDeps &
   ReleaseCommandDeps &
   TemplatesCommandDeps &
   WebshellCommandDeps & {
@@ -64,6 +66,7 @@ export function createApp(appOptions: AppOptions = {}) {
   app.addCommand(createEmulatorCommand(appOptions))
   app.addCommand(createLocalnetCommand(appOptions))
   app.addCommand(createPlaygroundCommand(appOptions))
+  app.addCommand(createPublishCommand(appOptions))
   app.addCommand(createReleaseCommand(appOptions))
   app.addCommand(createTemplatesCommand(appOptions))
   app.addCommand(createWebshellCommand(appOptions))

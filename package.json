@@ -7,8 +7,10 @@
   },
   "dependencies": {
     "@clack/prompts": "1.6.0",
+    "@solana/kit": "7.1.1",
     "commander": "14.0.3",
     "create-solana-dapp": "0.0.0-canary-20260806144555",
+    "image-size": "2.3.0",
     "zod": "4.4.3"
   },
   "description": "CLI for Solana Mobile development.",
@@ -18,7 +20,6 @@
     "@solana-mobile/mobile-wallet-adapter-protocol": "2.3.0",
     "@solana-mobile/mobile-wallet-adapter-protocol-kit": "0.4.0",
     "@solana-program/system": "0.13.0",
-    "@solana/kit": "7.1.1",
     "@types/bun": "1.4.4",
     "lefthook": "2.1.5",
     "oxfmt": "0.72.0",
