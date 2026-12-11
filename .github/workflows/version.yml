@@ -1,0 +1,86 @@
+name: Version
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  version:
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.PR_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.PR_BOT_PRIVATE_KEY }}
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # Make sure the value of GITHUB_TOKEN will not be persisted in repo's config
+          persist-credentials: false
+
+      - name: Setup Environment
+        uses: ./.github/actions/setup
+
+      - name: Open or update the version PR
+        uses: changesets/action@63a615b9cd06ba9a3e6d13796c7fbcb080a60a0b # v1.8.0
+        with:
+          commit: 'chore: update versions'
+          title: 'chore: update versions'
+          version: bun run version
+          commitMode: github-api
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          LEFTHOOK: 0
+
+      - name: Open the promotion PR to production
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          unpublished=""
+          entry=$(git show "$GITHUB_SHA:package.json" | jq -r 'select(.private != true) | "\(.name)@\(.version)"')
+          if [ -n "$entry" ]; then
+            status=0
+            published=$(npm view "$entry" version 2>"$RUNNER_TEMP/error.log") || status=$?
+            if [ "$status" -ne 0 ] && ! grep -q E404 "$RUNNER_TEMP/error.log"; then
+              cat "$RUNNER_TEMP/error.log"
+              exit 1
+            fi
+            [ -n "$published" ] || unpublished="- \`$entry\`"$'\n'
+          fi
+          if [ -z "$unpublished" ]; then
+            echo "::notice::Every package version is already on npm, nothing to promote"
+            exit 0
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/production" > /dev/null 2>"$RUNNER_TEMP/error.log"; then
+            if ! grep -q "HTTP 404" "$RUNNER_TEMP/error.log"; then
+              cat "$RUNNER_TEMP/error.log"
+              exit 1
+            fi
+            echo "::notice::No production branch yet, skipping the promotion PR"
+            exit 0
+          fi
+          ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/production...main" --jq .ahead_by)
+          if [ "$ahead" = "0" ]; then
+            echo "::notice::production is up to date with main, nothing to promote"
+            exit 0
+          fi
+          body=$(printf 'Merging this publishes to npm latest:\n\n%s\nMerge it with a merge commit, not a squash or rebase.' "$unpublished")
+          existing=$(gh pr list --base production --head main --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --body "$body"
+          else
+            gh pr create --base production --head main --title "Release to production" --body "$body"
+          fi
