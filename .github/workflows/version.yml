@@ -39,6 +39,7 @@ jobs:
           commit: 'chore: update versions'
           title: 'chore: update versions'
           version: bun run version
+          commitMode: github-api
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           LEFTHOOK: 0
